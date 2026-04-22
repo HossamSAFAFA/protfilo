@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,13 +11,12 @@
 
 <script>
 // ============================================================
-// 🔧 بيانات Supabase
+// 🔧 Supabase Config
 // ============================================================
 const SUPABASE_URL = 'https://rgyaucfzfziyptfshkbm.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_VYS6ppAGGy3wFtrF9B7kDg_0xAHzHYz';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-let lang = 'ar';
+let lang = 'en';
 let allProjects = [];
 
 // ==================== INIT ====================
@@ -51,38 +50,22 @@ document.addEventListener('DOMContentLoaded', () => {
   loadAll();
 });
 
-// ==================== LANG ====================
-window.setLang = function(l) {
-  lang = l;
-  document.documentElement.lang = l;
-  document.documentElement.dir  = l === 'ar' ? 'rtl' : 'ltr';
-  document.querySelectorAll('.lang-btn').forEach(b =>
-    b.classList.toggle('active', (l==='ar'&&b.dataset.lang==='ar') || (l==='en'&&b.dataset.lang==='en'))
-  );
-  document.querySelectorAll('[data-ar]').forEach(el => {
-    const v = l === 'ar' ? el.getAttribute('data-ar') : el.getAttribute('data-en');
-    if (v !== null && v !== '') el.textContent = v;
-  });
-  // Update placeholder texts
-  document.querySelectorAll('[data-ar-placeholder]').forEach(el => {
-    el.placeholder = l === 'ar' ? el.getAttribute('data-ar-placeholder') : el.getAttribute('data-en-placeholder');
-  });
-};
 
 // ==================== LOAD ====================
 async function loadAll() {
   try {
     const [{ data: settings }, { data: projects }] = await Promise.all([
       sb.from('settings').select('*'),
-      sb.from('projects').select('*').order('created_at', { ascending: false })
+      sb.from('projects').select('*').order('updated_at', { ascending: false })
     ]);
     const s = {}; (settings || []).forEach(r => s[r.key] = r.value);
     renderProfile(s.profile || {});
     renderStats(s.stats || {});
-    renderPlatforms(s.platforms || {});
-    renderServices(s.services || {});
+    renderPlatforms(s.socials || {});
+    renderServices(s.services_v2 || []);
     renderTestimonials(s.testimonials || {});
     renderSocials(s.socials || {});
+    renderLabels(s.labels || {});
     allProjects = projects || [];
     renderProjects(allProjects);
   } catch(e) { console.error('Supabase error:', e); }
@@ -102,11 +85,10 @@ function renderProfile(p) {
     });
     document.querySelectorAll('.profile-photo-placeholder').forEach(el => el.remove());
   }
-  bi('heroName',      p.nameAr || 'اسمك',   p.name || 'Your Name');
-  bi('heroTagline',   p.tagline || '',        p.taglineEn || '');
-  bi('heroBio',       p.bio || '',            p.bioEn || '');
-  bi('aboutBio',      p.bio || '',            p.bioEn || '');
-  bi('aboutName',     p.nameAr || 'اسمك',    p.name || 'Your Name');
+  bi('heroName',      p.name||'Your Name', p.name||'Your Name');
+  bi('heroTagline',   p.taglineEn||p.tagline||'', p.taglineEn||p.tagline||'');
+  bi('aboutBio',      p.bioEn||p.bio||'', p.bioEn||p.bio||'');
+  bi('aboutName',     p.name||'Your Name', p.name||'Your Name');
 
   const w = document.getElementById('skillsWrap');
   if (w) {
@@ -124,7 +106,7 @@ function renderProfile(p) {
 function bi(id, ar, en) {
   const el = document.getElementById(id); if (!el) return;
   el.setAttribute('data-ar', ar); el.setAttribute('data-en', en);
-  el.textContent = lang === 'ar' ? ar : en;
+  el.textContent = en || ar;
 }
 function st(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
 
@@ -190,15 +172,15 @@ function renderPlatforms(p) {
 function renderProjects(projects) {
   const grid = document.getElementById('projectsGrid');
   if (!projects.length) {
-    grid.innerHTML = '<div class="no-content" data-ar="لا توجد مشاريع بعد" data-en="No projects yet">لا توجد مشاريع بعد</div>';
+    grid.innerHTML = '<div class="no-content">No projects yet</div>';
     return;
   }
   grid.innerHTML = '';
 
   // Filter bar
-  const cats = [...new Set(projects.map(p => p.category || 'أخرى'))];
+  const cats = [...new Set(projects.map(p => p.category || 'Other'))];
   const fb   = document.getElementById('filterBar'); fb.innerHTML = '';
-  const allBtn = mkFBtn(lang === 'ar' ? 'الكل' : 'All', 'all', true);
+  const allBtn = mkFBtn('All', 'all', true);
   allBtn.setAttribute('data-ar', 'الكل'); allBtn.setAttribute('data-en', 'All');
   fb.appendChild(allBtn);
   cats.forEach(c => fb.appendChild(mkFBtn(c, c, false)));
@@ -206,7 +188,10 @@ function renderProjects(projects) {
   projects.forEach((p, i) => {
     const d = document.createElement('div');
     d.className = 'proj-card reveal';
-    d.setAttribute('data-cat', p.category || 'أخرى');
+    const cats    = (p.categories||[p.category]).filter(Boolean);
+    const catsStr = cats.join(' · ');
+    d.setAttribute('data-cats', JSON.stringify(cats));
+    d.setAttribute('data-cat', cats[0]||'Other');
     d.style.transitionDelay = Math.min(i, 5) * 0.08 + 's';
     const titleAr = p.title_ar||'';
     const titleEn = p.title_en||p.title_ar||'';
@@ -219,17 +204,17 @@ function renderProjects(projects) {
         ${p.cover_url
           ? `<img src="${p.cover_url}" alt="${titleAr}" loading="lazy">`
           : `<div class="proj-no-cover"><span>🎬</span></div>`}
-        <div class="proj-cat-pill">${p.category || ''}</div>
+        <div class="proj-cat-pill">${catsStr||''}</div>
         <div class="proj-hover-overlay">
           <div class="pho-inner">
-            <div class="pho-title" data-ar="${titleAr}" data-en="${titleEn}">${lang==='ar'?titleAr:titleEn}</div>
-            <div class="pho-cta" data-ar="استعرض ←" data-en="Explore →">${lang==='ar'?'استعرض ←':'Explore →'}</div>
+            <div class="pho-title" data-ar="${titleAr}" data-en="${titleEn}">${titleEn||titleAr}</div>
+            <div class="pho-cta" data-ar="استعرض ←" data-en="Explore →">${'Explore →'}</div>
           </div>
         </div>
       </div>
       <div class="proj-info">
-        <div class="proj-title" data-ar="${titleAr}" data-en="${titleEn}">${lang==='ar'?titleAr:titleEn}</div>
-        ${descAr ? `<div class="proj-desc-preview" data-ar="${shortAr}" data-en="${shortEn}">${lang==='ar'?shortAr:shortEn}</div>` : ''}
+        <div class="proj-title" data-ar="${titleAr}" data-en="${titleEn}">${titleEn||titleAr}</div>
+        ${descAr ? `<div class="proj-desc-preview" data-ar="${shortAr}" data-en="${shortEn}">${shortEn||shortAr}</div>` : ''}
       </div>`;
     grid.appendChild(d);
   });
@@ -272,13 +257,13 @@ window.openProject = async function(id) {
   // Fill metadata
   const titleEl = document.getElementById('pp_title');
   titleEl.setAttribute('data-ar', p.title_ar||''); titleEl.setAttribute('data-en', p.title_en||p.title_ar||'');
-  titleEl.textContent = lang === 'ar' ? (p.title_ar||'') : (p.title_en||p.title_ar||'');
+  titleEl.textContent = p.title_en||p.title_ar||'';
 
   document.getElementById('pp_cat').textContent = p.category || '';
 
   const descEl = document.getElementById('pp_desc');
   descEl.setAttribute('data-ar', p.description||''); descEl.setAttribute('data-en', p.description_en||p.description||'');
-  descEl.textContent = lang === 'ar' ? (p.description||'') : (p.description_en||p.description||'');
+  descEl.textContent = p.description_en||p.description||'';
 
   const lnk = document.getElementById('pp_link');
   lnk.href = p.link || '#'; lnk.style.display = p.link ? 'inline-flex' : 'none';
@@ -295,17 +280,19 @@ window.openProject = async function(id) {
   navTabs.innerHTML = ''; sectsWrap.innerHTML = '';
 
   if (!(secs || []).length) {
-    sectsWrap.innerHTML = '<div class="empty-content">لا يوجد محتوى بعد</div>';
+    sectsWrap.innerHTML = '<div class="empty-content">No content yet</div>';
   } else {
     secs.forEach((sec, i) => {
       const secFiles = (files || []).filter(f => f.section_id === sec.id);
-      const icon = typeIcon(sec.content_type);
+      // support both content_types (new) and content_type (old)
+      const ctype = (sec.content_types && sec.content_types.length) ? sec.content_types[0] : (sec.content_type || 'images');
+      const icon = typeIcon(ctype);
 
       // Tab
       const tab = document.createElement('button');
       tab.className = 'pp-tab' + (i === 0 ? ' active' : '');
       tab.setAttribute('data-sid', sec.id);
-      tab.innerHTML = `${icon} <span>${sec.name || 'قسم'}</span> <em>${secFiles.length}</em>`;
+      tab.innerHTML = `<span>${sec.name || 'Section'}</span> <em>${secFiles.length}</em>`;
       tab.onclick = () => scrollToSec(sec.id);
       navTabs.appendChild(tab);
 
@@ -314,19 +301,29 @@ window.openProject = async function(id) {
       block.className = 'pp-sect-block';
       block.id = `pps_${sec.id}`;
       block.setAttribute('data-sid', sec.id);
+
+      // Section link button (if exists)
+      const linkHTML = sec.link ? `
+        <a href="${sec.link}" target="_blank" rel="noopener" class="sec-ext-link">
+          <span>🔗</span>
+          <span data-ar="شاهد على السوشيال ميديا" data-en="View on Social Media">${'View on Social Media'}</span>
+          <span>↗</span>
+        </a>` : '';
+
       block.innerHTML = `
         <div class="pp-sect-hdr">
-          <div class="pp-sect-icon">${icon}</div>
+          
           <div class="pp-sect-meta">
-            <h3 class="pp-sect-title">${sec.name || 'قسم'}</h3>
-            <span class="pp-sect-count">${secFiles.length} ${typeLabel(sec.content_type)}</span>
+            <h3 class="pp-sect-title">${sec.name || 'Section'}</h3>
+            <span class="pp-sect-count">${secFiles.length} ${typeLabel(ctype)}</span>
           </div>
+          ${linkHTML}
         </div>
-        <div class="${typeGrid(sec.content_type)}" id="ppf_${sec.id}"></div>`;
+        <div class="${typeGrid(ctype)}" id="ppf_${sec.id}"></div>`;
       sectsWrap.appendChild(block);
 
       // Render files
-      buildFiles(sec.id, sec.content_type, secFiles);
+      buildFiles(sec.id, ctype, secFiles);
     });
 
     // Scroll spy
@@ -349,41 +346,50 @@ window.openProject = async function(id) {
 
 function buildFiles(secId, type, files) {
   const wrap = document.getElementById(`ppf_${secId}`); if (!wrap) return;
-  if (!files.length) { wrap.innerHTML = '<div class="empty-content">لا توجد ملفات</div>'; return; }
+  if (!files.length) { wrap.innerHTML = '<div class="empty-content">No files yet</div>'; return; }
 
-  if (type === 'images') {
-    files.forEach((f, i) => {
+  files.forEach((f, i) => {
+    const ext     = (f.name?.split('.').pop() || '').toLowerCase();
+    const mime    = (f.file_type || '').toLowerCase();
+    const isImage = mime.startsWith('image/') || ['jpg','jpeg','png','gif','webp'].includes(ext);
+    const isVideo = mime.startsWith('video/') || ['mp4','mov','avi','webm'].includes(ext);
+    const isPdf   = mime === 'application/pdf' || ext === 'pdf';
+
+    if (isImage) {
       const d = document.createElement('div'); d.className = 'gal-item';
       d.style.animationDelay = (i * 0.05) + 's';
       d.innerHTML = `<img src="${f.url}" loading="lazy" onclick="openLB('${f.url}','image')" alt="${f.name||''}">`;
       wrap.appendChild(d);
-    });
-  } else if (type === 'videos') {
-    files.forEach(f => {
+    } else if (isVideo) {
       const d = document.createElement('div'); d.className = 'vid-item';
       d.innerHTML = `<video src="${f.url}" controls preload="metadata" playsinline></video><p class="media-nm">${f.name||''}</p>`;
       wrap.appendChild(d);
-    });
-  } else {
-    files.forEach(f => {
-      const ext  = (f.name?.split('.').pop() || 'FILE').toUpperCase();
-      const icon = type === 'pdf' ? '📄' : '📋';
+    } else {
+      const extLabel = ext.toUpperCase() || 'FILE';
+      const icon = isPdf ? '\u{1F4C4}' : '\u{1F4CB}';
       const a = document.createElement('a');
-      a.className = 'file-dl-card'; a.href = f.url; a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'file-dl-card';
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.href = isPdf
+        ? `https://docs.google.com/viewer?url=${encodeURIComponent(f.url)}`
+        : f.url;
+      if (!isPdf) a.download = f.name || 'file';
       a.innerHTML = `
         <div class="fdc-left">
-          <div class="fdc-icon">${icon}</div>
-          <div class="fdc-ext">${ext}</div>
+          <div class="fdc-icon">${isPdf ? '📄' : '📋'}</div>
+          <div class="fdc-ext">${extLabel}</div>
         </div>
-        <div class="fdc-name">${f.name || 'ملف'}</div>
-        <div class="fdc-arrow">↓</div>`;
+        <div class="fdc-name">${f.name || 'File'}</div>
+        <div class="fdc-arrow">${isPdf ? '↗' : '↓'}</div>`;
       wrap.appendChild(a);
-    });
-  }
+    }
+  });
 }
 
+
 function typeIcon(t) { return {images:'🖼️',videos:'🎬',files:'📋',pdf:'📄'}[t]||'📁'; }
-function typeLabel(t) { return {images:'صورة',videos:'فيديو',files:'ملف',pdf:'ملف PDF'}[t]||'ملف'; }
+function typeLabel(t) { return {images:'image',videos:'video',files:'file',pdf:'PDF'}[t]||'file'; }
 function typeGrid(t)  { return {images:'imgs-grid',videos:'vids-grid',files:'files-grid',pdf:'files-grid'}[t]||'files-grid'; }
 function escH(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -407,9 +413,10 @@ function switchPage(page) {
 
 // ==================== LIGHTBOX ====================
 window.openLB = function(src) {
-  document.getElementById('lb_img').src = src;
-  document.getElementById('lightbox').style.display = 'flex';
-  document.body.style.overflow = 'hidden';
+  const lb=document.getElementById('lightbox');
+  document.getElementById('lb_img').src=src;
+  lb.style.cssText='display:flex !important;align-items:center;justify-content:center;';
+  document.body.style.overflow='hidden';
 };
 window.closeLB = function() {
   document.getElementById('lightbox').style.display = 'none';
@@ -418,15 +425,28 @@ window.closeLB = function() {
 
 // ==================== SERVICES ====================
 function renderServices(sv) {
-  [[1,'s1'],[2,'s2'],[3,'s3']].forEach(([n,k]) => {
-    const el = document.getElementById('svc'+n); if (!el) return;
-    const neEl   = el.querySelector('.svc-ne');
-    const ar     = el.querySelector('.svc-na');
-    const desc   = el.querySelector('.svc-desc');
-    if (neEl)   neEl.textContent = sv[k+'_en'] || '';
-    if (ar)   { ar.setAttribute('data-ar',   sv[k+'_ar']  ||''); ar.setAttribute('data-en',   sv[k+'_en']  ||''); ar.textContent   = lang==='ar'?(sv[k+'_ar']||''):(sv[k+'_en']||''); }
-    if (desc) { desc.setAttribute('data-ar', sv[k+'_desc']||''); desc.setAttribute('data-en', sv[k+'_descEn']||''); desc.textContent = lang==='ar'?(sv[k+'_desc']||''):(sv[k+'_descEn']||''); }
+  // services_v2 — array of services
+  const grid = document.getElementById('servicesGrid');
+  if (!grid) return;
+  if (!sv || !sv.length) return;
+  grid.innerHTML = '';
+  sv.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.className = 'svc-card reveal';
+    const numStr = String(i+1).padStart(2,'0');
+    d.innerHTML = `
+      <div class="svc-n">${numStr} — SERVICE</div>
+      <div class="svc-ne">${s.en||''}</div>
+      <div class="svc-na" data-ar="${escH(s.ar||'')}" data-en="${escH(s.en||'')}">${s.en||s.ar||''}</div>
+      <p class="svc-desc" data-ar="${escH(s.descEn||'')}">${s.descEn||s.descAr||''}</p>`;
+    grid.appendChild(d);
   });
+  // Re-run reveal observer
+  setTimeout(() => {
+    document.querySelectorAll('.svc-card').forEach(el => {
+      if (el.getBoundingClientRect().top < window.innerHeight) el.classList.add('in');
+    });
+  }, 50);
 }
 
 function renderTestimonials(t) {
@@ -473,7 +493,31 @@ function renderSocials(s) {
   st('soc_tt', s.tiktok||'—');
 }
 
-// ==================== REVEAL ====================
+// ==================== LABELS ====================
+function renderLabels(lb) {
+  // Works section
+  biEl('worksEyebrow',  lb.worksEyeEn||'Portfolio', lb.worksEyeEn  ||'Portfolio');
+  biEl('worksTitle',    lb.worksTitle  ||'Selected',      lb.worksTitleEn||'Selected');
+  // About section
+  biEl('aboutEyebrow',  lb.aboutEyeEn||'Who I Am',         lb.aboutEyeEn  ||'Who I Am');
+  // Services section
+  biEl('svcEyebrow',    lb.svcEyeEn||'What I Offer',      lb.svcEyeEn    ||'What I Offer');
+  biEl('svcTitle',      lb.svcTitle   ||'My',             lb.svcTitleEn  ||'My');
+  // Contact section
+  biEl('contactEye',    lb.contactEyeEn||"Let's Connect",        lb.contactEyeEn||"Let's Connect");
+  const sub = document.getElementById('contactSub');
+  if (sub) {
+    sub.setAttribute('data-ar', lb.contactSubEn||"Have a project? I'm here to make it happen.");
+    sub.setAttribute('data-en', lb.contactSubEn ||"Have a project or want to collaborate? I'm here to turn your ideas into content that makes a real impact.");
+    sub.textContent = lb.contactSubEn||"Have a project or want to collaborate?";
+  }
+}
+
+function biEl(id, ar, en) {
+  const el = document.getElementById(id); if (!el) return;
+  el.setAttribute('data-ar', ar); el.setAttribute('data-en', en);
+  el.textContent = en || ar;
+}
 function initReveal() {
   const obs = new IntersectionObserver(entries => {
     entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in'); });
@@ -818,7 +862,7 @@ body::after {
 
 .hero-name {
   font-family: var(--fen);
-  font-size: clamp(3.2rem, 7vw, 6.8rem);
+  font-size: clamp(2rem, 6vw, 6.8rem);
   font-weight: 700;
   font-style: italic;
   line-height: .92;
@@ -1138,7 +1182,7 @@ body::after {
 .proj-card { position: relative; }
 .proj-thumb {
   position: relative;
-  aspect-ratio: 4/5;
+  aspect-ratio: 1/1;
   overflow: hidden;
   cursor: pointer;
   background: var(--sf2);
@@ -1146,7 +1190,9 @@ body::after {
 }
 .proj-thumb img {
   width: 100%; height: 100%;
-  object-fit: cover; display: block;
+  object-fit: contain;
+  display: block;
+  padding: .4rem;
   transition: transform .7s cubic-bezier(.25,.46,.45,.94);
 }
 .proj-thumb:hover img { transform: scale(1.06); }
@@ -1425,11 +1471,12 @@ footer {
    ============================================================ */
 #projectPage { display: none; min-height: 100vh; }
 
+/* Hero = cover image only, title + category overlaid at bottom */
 .pp-hero {
   position: relative;
-  height: 58vh; min-height: 360px;
+  height: 55vh;
+  min-height: 320px;
   overflow: hidden;
-  display: flex; align-items: flex-end;
 }
 #pp_cover_wrap {
   position: absolute; inset: 0;
@@ -1438,13 +1485,24 @@ footer {
 #pp_cover_wrap::after {
   content: '';
   position: absolute; inset: 0;
-  background: linear-gradient(to top, rgba(8,7,7,.98) 0%, rgba(8,7,7,.3) 55%, rgba(8,7,7,.05) 100%);
+  background: linear-gradient(
+    to top,
+    rgba(8,7,7,1) 0%,
+    rgba(8,7,7,.55) 40%,
+    rgba(8,7,7,.05) 100%
+  );
 }
-#pp_cover_img { width: 100%; height: 100%; object-fit: cover; display: none; }
-.pp-meta {
-  position: relative; z-index: 2;
-  padding: 3rem 4rem;
-  width: 100%;
+#pp_cover_img {
+  width: 100%; height: 100%;
+  object-fit: cover; display: none;
+}
+
+/* Title + category sit at the bottom of the hero image */
+.pp-hero-overlay-meta {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  z-index: 2;
+  padding: 2rem 4rem 2rem;
 }
 .pp-cat-tag {
   font-family: var(--mono);
@@ -1456,26 +1514,33 @@ footer {
 }
 .pp-title {
   font-family: var(--fen);
-  font-size: clamp(2rem, 5vw, 4rem);
+  font-size: clamp(1.8rem, 4vw, 3.5rem);
   font-style: italic;
   color: var(--cream);
   line-height: 1.1;
-  margin-bottom: .8rem;
+}
+
+/* ── DESCRIPTION BLOCK — fully visible below the image ── */
+.pp-desc-block {
+  background: var(--sf);
+  border-bottom: 1px solid var(--bdr);
+  padding: 2.5rem 4rem;
 }
 .pp-desc {
-  font-size: .93rem;
-  color: rgba(239,229,212,.6);
-  max-width: 640px;
-  line-height: 1.9;
+  font-size: 1rem;
+  color: var(--text);
+  line-height: 2;
   font-weight: 300;
+  max-width: 860px;
+  white-space: pre-line;   /* respects newlines if any */
 }
 .pp-ext-link {
   display: inline-flex; align-items: center; gap: .5rem;
-  margin-top: 1rem;
-  padding: .5rem 1rem;
-  border: 1px solid rgba(200,168,75,.3);
+  margin-top: 1.5rem;
+  padding: .55rem 1.2rem;
+  border: 1px solid rgba(200,168,75,.35);
   color: var(--gold);
-  font-size: .76rem;
+  font-size: .78rem;
   text-decoration: none;
   border-radius: 2px;
   transition: var(--trans);
@@ -1489,7 +1554,23 @@ footer {
   margin-bottom: 2rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--bdr);
+  flex-wrap: wrap;
 }
+.sec-ext-link {
+  margin-right: auto;
+  display: inline-flex; align-items: center; gap: .5rem;
+  padding: .45rem 1rem;
+  border: 1px solid var(--gold-d);
+  color: var(--gold);
+  font-size: .78rem;
+  font-family: var(--far);
+  text-decoration: none;
+  border-radius: 2px;
+  transition: all .25s;
+  letter-spacing: .04em;
+  background: rgba(200,168,75,.05);
+}
+.sec-ext-link:hover { background: var(--gold-glow); color: var(--gold-l); }
 .pp-sect-icon { font-size: 1.5rem; }
 .pp-sect-title {
   font-family: var(--fen);
@@ -1510,14 +1591,17 @@ footer {
 /* MEDIA GRIDS */
 .imgs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
 }
 .gal-item img {
-  width: 100%; aspect-ratio: 4/3;
-  object-fit: cover; display: block;
+  width: 100%;
+  height: auto;
+  display: block;
   cursor: zoom-in;
-  transition: opacity .3s, transform .3s;
+  object-fit: contain;
+  background: var(--sf2);
+  transition: opacity .3s;
 }
 .gal-item img:hover { opacity: .88; transform: scale(1.01); }
 .vids-grid {
@@ -1627,10 +1711,17 @@ footer {
   footer { flex-direction: column; align-items: center; text-align: center; }
   .lang-toggle { bottom: 1.2rem; left: 1.2rem; }
   #backToTop { bottom: 1.2rem; right: 1.2rem; }
-  .pp-meta { padding: 1.5rem; }
+  .pp-hero-overlay-meta { padding: 1.5rem; }
+  .pp-desc-block { padding: 1.8rem 1.5rem; }
   .pp-sects-wrap { padding: 2rem 1.5rem 4rem; }
-  .imgs-grid { grid-template-columns: repeat(2, 1fr); }
+  .imgs-grid { grid-template-columns: 1fr; }
   .vids-grid, .files-grid { grid-template-columns: 1fr; }
+  .gal-item img {
+    width: 100%;
+    height: auto;
+    max-height: none;
+    object-fit: contain;
+  }
   #pp_tabs { display: none; }
   #projNav { padding: .7rem 1.5rem; }
 }
@@ -1644,12 +1735,6 @@ footer {
   <div class="loader-track"></div>
 </div>
 
-<!-- LANG TOGGLE — bottom-left, no nav conflict -->
-<div class="lang-toggle">
-  <button class="lang-btn active" data-lang="ar" onclick="setLang('ar')">عربي</button>
-  <button class="lang-btn"        data-lang="en" onclick="setLang('en')">EN</button>
-</div>
-
 <!-- BACK TO TOP -->
 <button id="backToTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="أعلى الصفحة">↑</button>
 
@@ -1657,16 +1742,16 @@ footer {
 <nav id="mainNav">
   <a href="#" class="nav-logo">Portfolio.</a>
   <ul class="nav-links">
-    <li><a href="#about"    data-ar="عني"       data-en="About">عني</a></li>
-    <li><a href="#works"    data-ar="الأعمال"   data-en="Works">الأعمال</a></li>
-    <li><a href="#services" data-ar="الخدمات"   data-en="Services">الخدمات</a></li>
-    <li><a href="#contact"  class="nav-cta" data-ar="تواصل ✦" data-en="Contact ✦">تواصل ✦</a></li>
+    <li><a href="#about"    data-ar="About" data-en="About">About</a></li>
+    <li><a href="#works"    data-ar="Works" data-en="Works">Works</a></li>
+    <li><a href="#services" data-ar="Services" data-en="Services">Services</a></li>
+    <li><a href="#contact"  class="nav-cta" data-ar="Contact ✦" data-en="Contact ✦">Contact ✦</a></li>
   </ul>
 </nav>
 
 <!-- PROJECT NAV -->
 <nav id="projNav">
-  <div class="pp-back" onclick="closeProject()">← <span data-ar="رجوع" data-en="Back">رجوع</span></div>
+  <div class="pp-back" onclick="closeProject()">← <span data-ar="Back" data-en="Back">Back</span></div>
   <div id="pp_tabs"></div>
 </nav>
 
@@ -1681,17 +1766,16 @@ footer {
     <div class="hero-content">
       <div class="hero-eyebrow">
         <span class="hero-eyebrow-line"></span>
-        <span data-ar="صانع محتوى رقمي · متخصص سوشيال ميديا" data-en="Digital Content Creator · Social Media Specialist">صانع محتوى رقمي · متخصص سوشيال ميديا</span>
+        <span data-ar="صانع محتوى رقمي · متخصص سوشيال ميديا" data-en="Digital Content Creator · Social Media Specialist">Digital Content Creator · Social Media Specialist</span>
       </div>
       <h1 class="hero-name" id="heroName">
         <span class="highlight">Creator</span><br>Portfolio.
       </h1>
       <p class="hero-tagline" id="heroTagline"></p>
       <div class="hero-divider"></div>
-      <p class="hero-bio" id="heroBio"></p>
       <div class="hero-actions">
-        <a href="#works" class="btn-primary" data-ar="استعرض أعمالي" data-en="View My Work">استعرض أعمالي</a>
-        <a href="#contact" class="btn-outline" data-ar="تواصل معي" data-en="Get In Touch">تواصل معي</a>
+        <a href="#works" class="btn-primary" data-ar="استعرض أعمالي" data-en="View My Work">View My Work</a>
+        <a href="#contact" class="btn-outline" data-ar="تواصل معي" data-en="Get In Touch">Get In Touch</a>
       </div>
     </div>
 
@@ -1701,7 +1785,7 @@ footer {
           <img src="" alt="" class="profile-photo">
           <div class="photo-placeholder profile-photo-placeholder">
             <div class="photo-placeholder-icon">🖼</div>
-            <span style="font-size:.7rem;color:var(--muted2)">أضف صورتك من Admin</span>
+            <span style="font-size:.7rem;color:var(--muted2)">Add your photo from Admin</span>
           </div>
         </div>
         <div class="corner-accent ca-tr"></div>
@@ -1709,8 +1793,8 @@ footer {
         <div class="hero-badge">
           <div class="hero-badge-num" id="st_p">—</div>
           <div class="hero-badge-txt">
-            <span data-ar="مشروع" data-en="Project">مشروع</span><br>
-            <span style="color:var(--gold-d);font-size:.6rem;" data-ar="منجز" data-en="Done">منجز</span>
+            <span data-ar="مشروع" data-en="Project">Project</span><br>
+            <span style="color:var(--gold-d);font-size:.6rem;" data-ar="منجز" data-en="Done">Done</span>
           </div>
         </div>
       </div>
@@ -1718,7 +1802,7 @@ footer {
 
     <div class="hero-scroll">
       <div class="scroll-line"></div>
-      <span data-ar="مرر" data-en="Scroll">مرر</span>
+      <span data-ar="مرر" data-en="Scroll">Scroll</span>
     </div>
   </section>
 
@@ -1726,26 +1810,26 @@ footer {
   <div id="statsSection" class="reveal">
     <div class="stat-cell">
       <span class="stat-num" id="st_c">—</span>
-      <span class="stat-lbl" data-ar="عميل راضٍ" data-en="Happy Clients">عميل راضٍ</span>
+      <span class="stat-lbl" data-ar="عميل راضٍ" data-en="Happy Clients">Happy Clients</span>
     </div>
     <div class="stat-cell">
       <span class="stat-num" id="st_y">—</span>
-      <span class="stat-lbl" data-ar="سنوات خبرة" data-en="Years Exp.">سنوات خبرة</span>
+      <span class="stat-lbl" data-ar="سنوات خبرة" data-en="Years Exp.">Years Exp.</span>
     </div>
     <div class="stat-cell">
       <span class="stat-num" id="st_v">—</span>
-      <span class="stat-lbl" data-ar="مشاهدة" data-en="Total Views">مشاهدة</span>
+      <span class="stat-lbl" data-ar="مشاهدة" data-en="Total Views">Total Views</span>
     </div>
     <div class="stat-cell">
       <span class="stat-num">↗</span>
-      <span class="stat-lbl" data-ar="نمو مستمر" data-en="Growing">نمو مستمر</span>
+      <span class="stat-lbl" data-ar="نمو مستمر" data-en="Growing">Growing</span>
     </div>
   </div>
 
   <!-- ABOUT -->
   <section class="page-section" id="about">
     <div class="section-header reveal">
-      <div class="section-eyebrow" data-ar="من أنا" data-en="Who I Am">من أنا</div>
+      <div class="section-eyebrow" id="aboutEyebrow" data-ar="من أنا" data-en="Who I Am">Who I Am</div>
       <h2 class="section-title">About <em>Me.</em></h2>
     </div>
     <div class="about-layout">
@@ -1755,7 +1839,7 @@ footer {
             <img src="" alt="" class="profile-photo">
             <div class="photo-placeholder profile-photo-placeholder">
               <div class="photo-placeholder-icon">📷</div>
-              <span style="font-size:.72rem;">أضف صورتك من Admin</span>
+              <span style="font-size:.72rem;">Add your photo from Admin</span>
             </div>
           </div>
           <div class="corner-accent ca-tr"></div>
@@ -1763,7 +1847,7 @@ footer {
         </div>
       </div>
       <div class="about-content reveal">
-        <h3 id="aboutName">اسمك</h3>
+        <h3 id="aboutName">Your Name</h3>
         <p class="about-bio" id="aboutBio"></p>
         <div id="skillsWrap"></div>
       </div>
@@ -1773,9 +1857,9 @@ footer {
   <!-- PLATFORMS (social media specialist section) -->
   <section class="page-section alt-bg platforms-section" id="platforms">
     <div class="section-header reveal">
-      <div class="section-eyebrow" data-ar="منصاتي" data-en="My Platforms">منصاتي</div>
+      <div class="section-eyebrow" data-ar="منصاتي" data-en="My Platforms">My Platforms</div>
       <h2 class="section-title">Social <em>Platforms.</em></h2>
-      <p class="section-sub" data-ar="تواجدي على منصات السوشيال ميديا" data-en="My presence across social media platforms">تواجدي على منصات السوشيال ميديا</p>
+      <p class="section-sub" data-ar="تواجدي على منصات السوشيال ميديا" data-en="My presence across social media platforms">My presence across social media platforms</p>
     </div>
     <div class="platforms-grid reveal" id="platformsWrap"></div>
   </section>
@@ -1785,9 +1869,9 @@ footer {
   <!-- WORKS -->
   <section class="page-section" id="works">
     <div class="section-header reveal">
-      <div class="section-eyebrow" data-ar="معرض الأعمال" data-en="Portfolio">معرض الأعمال</div>
-      <h2 class="section-title">Selected <em>Works.</em></h2>
-      <p class="section-sub" data-ar="اضغط على أي مشروع لاستعراض تفاصيله — صور وفيديوهات وملفات" data-en="Click any project to explore its details — images, videos, and files">اضغط على أي مشروع لاستعراض تفاصيله — صور وفيديوهات وملفات</p>
+      <div class="section-eyebrow" id="worksEyebrow" data-ar="معرض الأعمال" data-en="Portfolio">Portfolio</div>
+      <h2 class="section-title"><span id="worksTitle" data-ar="أعمالي" data-en="My Work">My Work</span> <em>.</em></h2>
+      <p class="section-sub" data-ar="اضغط على أي مشروع لاستعراض تفاصيله" data-en="Click any project to explore its details">Click any project to explore its details</p>
     </div>
     <div id="filterBar" class="filter-bar reveal"></div>
     <div id="projectsGrid" class="reveal"></div>
@@ -1796,35 +1880,16 @@ footer {
   <!-- SERVICES -->
   <section class="page-section alt-bg" id="services">
     <div class="section-header reveal">
-      <div class="section-eyebrow" data-ar="ماذا أقدم" data-en="What I Offer">ماذا أقدم</div>
-      <h2 class="section-title">My <em>Services.</em></h2>
+      <div class="section-eyebrow" id="svcEyebrow" data-ar="ماذا أقدم" data-en="What I Offer">What I Offer</div>
+      <h2 class="section-title"><span id="svcTitle" data-ar="خدماتي" data-en="My Services">My Services</span> <em>.</em></h2>
     </div>
-    <div class="services-grid reveal">
-      <div class="svc-card" id="svc1">
-        <div class="svc-n">01 — SERVICE</div>
-        <div class="svc-ne">—</div>
-        <div class="svc-na">—</div>
-        <p class="svc-desc">—</p>
-      </div>
-      <div class="svc-card" id="svc2">
-        <div class="svc-n">02 — SERVICE</div>
-        <div class="svc-ne">—</div>
-        <div class="svc-na">—</div>
-        <p class="svc-desc">—</p>
-      </div>
-      <div class="svc-card" id="svc3">
-        <div class="svc-n">03 — SERVICE</div>
-        <div class="svc-ne">—</div>
-        <div class="svc-na">—</div>
-        <p class="svc-desc">—</p>
-      </div>
-    </div>
+    <div class="services-grid reveal" id="servicesGrid"></div>
   </section>
 
   <!-- TESTIMONIALS -->
   <section class="page-section" id="testimonials">
     <div class="section-header reveal">
-      <div class="section-eyebrow" data-ar="آراء العملاء" data-en="Client Reviews">آراء العملاء</div>
+      <div class="section-eyebrow" data-ar="آراء العملاء" data-en="Client Reviews">Client Reviews</div>
       <h2 class="section-title">What They <em>Say.</em></h2>
     </div>
     <div class="testi-grid reveal">
@@ -1853,57 +1918,50 @@ footer {
   <section class="page-section alt-bg" id="contact">
     <div class="contact-layout reveal">
       <div>
-        <div class="section-eyebrow" data-ar="لنتواصل" data-en="Let's Connect">لنتواصل</div>
+        <div class="section-eyebrow" id="contactEye" data-ar="لنتواصل" data-en="Let's Connect">Let's Connect</div>
         <h2 class="contact-heading">
           Let's <span class="gold"><em>Work</em></span><br>Together.
         </h2>
-        <p class="contact-note"
-          data-ar="لديك مشروع أو تريد التعاون؟ أنا هنا لتحويل أفكارك لمحتوى يصنع أثراً حقيقياً."
+        <p class="contact-note" id="contactSub"
+          data-ar="Have a project or want to collaborate? I'm here to turn your ideas into content that makes a real impact."
           data-en="Have a project or want to collaborate? I'm here to turn your ideas into content that makes a real impact.">
-          لديك مشروع أو تريد التعاون؟ أنا هنا لتحويل أفكارك لمحتوى يصنع أثراً حقيقياً.
+          Have a project or want to collaborate? I'm here to turn your ideas into content that makes a real impact.
         </p>
       </div>
       <div class="contact-rows">
         <!-- Phone — direct call -->
         <a class="contact-row contact-row-cta" id="soc_phone_link" href="#">
           <div id="contact_phone_row">
-            <div class="cr-lbl" data-ar="اتصل بي مباشرة" data-en="Call Me">اتصل بي مباشرة</div>
+            <div class="cr-lbl" data-ar="اتصل بي مباشرة" data-en="Call Me">Call Me</div>
             <div class="cr-val" id="soc_phone_display">—</div>
           </div>
-          <div class="cr-badge cr-call" data-ar="اتصال مباشر 📞" data-en="Call Now 📞">اتصال مباشر 📞</div>
+          <div class="cr-badge cr-call" data-ar="اتصال مباشر 📞" data-en="Call Now 📞">Call Now 📞</div>
         </a>
         <!-- WhatsApp — direct chat -->
         <a class="contact-row contact-row-cta" id="soc_wa_link" href="#" target="_blank" rel="noopener">
           <div id="contact_wa_row">
-            <div class="cr-lbl" data-ar="واتساب" data-en="WhatsApp">واتساب</div>
+            <div class="cr-lbl" data-ar="واتساب" data-en="WhatsApp">WhatsApp</div>
             <div class="cr-val" id="soc_wa_display">—</div>
           </div>
-          <div class="cr-badge cr-wa" data-ar="شات مباشر 💬" data-en="Chat Now 💬">شات مباشر 💬</div>
+          <div class="cr-badge cr-wa" data-ar="شات مباشر 💬" data-en="Chat Now 💬">Chat Now 💬</div>
         </a>
         <!-- Email -->
         <a class="contact-row" id="soc_email_link" href="#">
-          <div><div class="cr-lbl" data-ar="البريد الإلكتروني" data-en="Email">البريد الإلكتروني</div><div class="cr-val" id="soc_email">—</div></div>
+          <div><div class="cr-lbl" data-ar="البريد الإلكتروني" data-en="Email">Email</div><div class="cr-val" id="soc_email">—</div></div>
           <div class="cr-arrow">↗</div>
         </a>
         <a class="contact-row" href="#">
-          <div><div class="cr-lbl">Instagram</div><div class="cr-val" id="soc_ig">—</div></div>
+          <div><div class="cr-lbl">LinkedIn</div><div class="cr-val" id="soc_ig">—</div></div>
           <div class="cr-arrow">↗</div>
         </a>
-        <a class="contact-row" href="#">
-          <div><div class="cr-lbl">YouTube</div><div class="cr-val" id="soc_yt">—</div></div>
-          <div class="cr-arrow">↗</div>
-        </a>
-        <a class="contact-row" href="#">
-          <div><div class="cr-lbl">TikTok</div><div class="cr-val" id="soc_tt">—</div></div>
-          <div class="cr-arrow">↗</div>
-        </a>
+
       </div>
     </div>
   </section>
 
   <footer>
     <div class="footer-logo">Portfolio.</div>
-    <div class="footer-copy" data-ar="© 2025 — جميع الحقوق محفوظة" data-en="© 2025 — All Rights Reserved">© 2025 — جميع الحقوق محفوظة</div>
+    <div class="footer-copy" data-ar="© 2025 — جميع الحقوق محفوظة" data-en="© 2025 — All Rights Reserved">© 2025 — All Rights Reserved</div>
     <div class="footer-links">
       <a href="#">Instagram</a>
       <a href="#">YouTube</a>
@@ -1915,19 +1973,25 @@ footer {
 
 <!-- ==================== PROJECT PAGE ==================== -->
 <div id="projectPage">
+  <!-- COVER IMAGE ONLY — no text overlap -->
   <div class="pp-hero">
     <div id="pp_cover_wrap"><img id="pp_cover_img" alt=""></div>
-    <div class="pp-meta">
+    <div class="pp-hero-overlay-meta">
       <div class="pp-cat-tag" id="pp_cat"></div>
       <h1 class="pp-title" id="pp_title"></h1>
-      <p class="pp-desc" id="pp_desc"></p>
-      <a href="#" target="_blank" class="pp-ext-link" id="pp_link" style="display:none;" rel="noopener">
-        <span>🔗</span>
-        <span data-ar="عرض المشروع الأصلي" data-en="View Original Project">عرض المشروع الأصلي</span>
-        <span>↗</span>
-      </a>
     </div>
   </div>
+
+  <!-- DESCRIPTION BLOCK — fully visible, below the image -->
+  <div class="pp-desc-block">
+    <p class="pp-desc" id="pp_desc"></p>
+    <a href="#" target="_blank" class="pp-ext-link" id="pp_link" style="display:none;" rel="noopener">
+      <span>🔗</span>
+      <span data-ar="عرض المشروع الأصلي" data-en="View Original Project">View Original Project</span>
+      <span>↗</span>
+    </a>
+  </div>
+
   <div class="pp-sects-wrap" id="pp_sects"></div>
 </div>
 
